@@ -1,0 +1,20 @@
+training:
+  seed: 123589
+  ce_weight: 1.0
+  dice_weight: 1.0
+  lr: 1e-3
+  min_lr: 1e-6
+  weight_decay: 1e-4
+  epochs: 200
+  affordance_threshold: 0.5
+  run_root: "runs/non_cvae/v2"
+  batch_size: 16
+  workers: 16
+
+dataset:
+  root: data/LASO_dataset
+
+model_name: affordance_net
+model:
+  input_feature_dim: 0
+  dropout: 0.5

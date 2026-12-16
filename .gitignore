@@ -1,0 +1,12 @@
+*.
+*.vscode
+*__pycache__
+*.lock
+*.egg-info
+*.npz
+*.ipynb
+*build
+
+data
+runs
+graphify-out
