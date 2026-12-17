@@ -1,8 +1,7 @@
 import torch
 import torch.nn as nn
 
-from pointnet2.pointnet2_modules import PointnetFPModule
-from ..modules.backbone import Pointnet2Backbone
+from ..modules import Pointnet2Encoder
 from ..datasets.laso import AFFORDANCE_TYPES
 
 class AffordanceNet(nn.Module):
@@ -17,15 +16,7 @@ class AffordanceNet(nn.Module):
             "input_feature_dim": input_feature_dim,
             "dropout": dropout,
         }
-        
-        self.backbone = Pointnet2Backbone(
-            input_feature_dim=input_feature_dim
-        )
-
-        # Propagate features to original input points
-        self.fp = PointnetFPModule(
-            mlp=[256 + input_feature_dim, 256, 128]
-        )
+        self.backbone = Pointnet2Encoder(input_feature_dim=input_feature_dim)
 
         # Independent affordance classifiers to predict grasp and wrap grasp separately
         self.classifiers = nn.ModuleDict({
@@ -56,19 +47,11 @@ class AffordanceNet(nn.Module):
             Point-wise affordance logits (B, N, A),
             where A is the number of affordance types.
         """
-        features, xyz, end_points = self.backbone(points)
-
-        # (B, 256, 1024) -> (B, 128, N)
-        features = self.fp(
-            end_points["input_xyz"],
-            xyz,
-            end_points["input_features"],
-            features,
-        )
+        local_feat, global_feat = self.backbone(points)
 
         # Each classifier produces (B, 1, N)
         logits = [
-            classifier(features).squeeze(1)
+            classifier(local_feat).squeeze(1)
             for classifier in self.classifiers.values()
         ]
 

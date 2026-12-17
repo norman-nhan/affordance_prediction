@@ -1,0 +1,21 @@
+dataset:
+  root: data/LASO_dataset
+model_name: contact_cvae
+model:
+  latent_dim: 128
+  local_dim: 128
+  global_dim: 128
+training:
+  seed: 1234897
+  epochs: 200
+  batch_size: 8 # use batch_size less than 8 to fit on rtx 5080
+  workers: 16
+  ce_weight: 0.5
+  dice_weight: 0.5
+  kl_weight: 1e-3
+  lr: 1e-3
+  min_lr: 1e-6
+  weight_decay: 1e-4
+  affordance_threshold: 0.5
+  num_prior_samples: 16
+  run_root: runs/contact_cvae/v2 # Important change this every new runs otherwise files are overwrited.

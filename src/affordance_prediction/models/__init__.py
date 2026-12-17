@@ -1,4 +1,5 @@
 from .affordance_net import AffordanceNet
+from .contact_cvae import ContactCVAE
 # from .cvae import (
 #     DualEncoderHumanAffordanceCVAE,
 #     EMAHumanAffordanceCVAE,
@@ -7,6 +8,7 @@ from .affordance_net import AffordanceNet
 
 MODEL_REGISTRY = {
     "affordance_net": AffordanceNet,
+    "contact_cvae": ContactCVAE,
     # "cvae": HumanAffordanceCVAE,
     # "dual_encoder_cvae": DualEncoderHumanAffordanceCVAE,
     # "ema_cvae": EMAHumanAffordanceCVAE,

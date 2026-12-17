@@ -1,3 +1,4 @@
-from .affordance import MultiAffordanceMetrics
+from .affordance import AffordanceMetrics
+from .contact import ContactMetrics
 
-__all__ = ["MultiAffordanceMetrics"]
+__all__ = ["AffordanceMetrics", "ContactMetrics"]

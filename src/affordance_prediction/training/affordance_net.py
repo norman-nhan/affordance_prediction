@@ -9,7 +9,7 @@ import logging
 
 from ..datasets import AFFORDANCE_TYPES, LASODataset
 from ..losses import AffordanceLoss
-from ..metrics import MultiAffordanceMetrics
+from ..metrics import AffordanceMetrics
 from ..models import build_model
 from ..utils import make_loader, set_random_seed
 
@@ -25,7 +25,7 @@ def run_epoch(model, loader, criterion, device, threshold: float=0.5, optimizer=
     
     training = optimizer is not None
     model.train(training)
-    metrics = MultiAffordanceMetrics(threshold)
+    metrics = AffordanceMetrics(threshold)
     totals = {"loss": 0.0, "ce_loss": 0.0, "dice_loss": 0.0}
 
     for batch in tqdm(loader, leave=False):

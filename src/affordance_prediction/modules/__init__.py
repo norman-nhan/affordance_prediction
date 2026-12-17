@@ -1,17 +1,10 @@
-from .cvae import (
-    RepeatedFeatureDecoder,
-    linear_stack,
-    load_checkpoint,
-    prepare_single_cloud,
-    reparameterize,
-    validate_affordance_inputs,
-)
+from .backbone import Pointnet2Backbone
+from .cvae_modules import MLPDecoder, PosteriorMLP
+from .pointnet2_encoder import Pointnet2Encoder
 
 __all__ = [
-    "RepeatedFeatureDecoder",
-    "linear_stack",
-    "load_checkpoint",
-    "prepare_single_cloud",
-    "reparameterize",
-    "validate_affordance_inputs",
+    "Pointnet2Backbone",
+    "MLPDecoder",
+    "PosteriorMLP",
+    "Pointnet2Encoder"
 ]

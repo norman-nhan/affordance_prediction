@@ -33,7 +33,7 @@ def _shape_metrics(probabilities: np.ndarray, labels: np.ndarray) -> tuple[float
     return ap, auc, ious.mean()
 
 
-class MultiAffordanceMetrics:
+class AffordanceMetrics:
     """Average shape scores within each affordance, then weight affordances equally."""
 
     def __init__(self, threshold: float = 0.5):

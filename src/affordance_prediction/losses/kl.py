@@ -1,11 +1,23 @@
 import torch
+import torch.nn as nn
+from torch.distributions import Normal, kl_divergence
+
+
+class KLLoss(nn.Module):
+    """Batch-mean KL(q || p) for diagonal Gaussians, summed over latent dimensions."""
+
+    def forward(
+        self,
+        mu_q: torch.Tensor,
+        logvar_q: torch.Tensor,
+        mu_p: torch.Tensor,
+        logvar_p: torch.Tensor,
+    ) -> torch.Tensor:
+        posterior = Normal(mu_q, torch.exp(0.5 * logvar_q))
+        prior = Normal(mu_p, torch.exp(0.5 * logvar_p))
+        return kl_divergence(posterior, prior).sum(dim=-1).mean()
 
 
 def gaussian_kl_divergence(mu_q, logvar_q, mu_p, logvar_p):
-    """Batch-mean KL(q || p), summed over latent dimensions."""
-    variance_ratio = torch.exp(logvar_q - logvar_p)
-    mean_difference = (mu_q - mu_p).square() * torch.exp(-logvar_p)
-    kl_per_dimension = 0.5 * (
-        logvar_p - logvar_q + variance_ratio + mean_difference - 1.0
-    )
-    return kl_per_dimension.sum(dim=-1).mean()
+    """Compatibility function for callers of the original KL loss."""
+    return KLLoss()(mu_q, logvar_q, mu_p, logvar_p)

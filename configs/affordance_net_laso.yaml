@@ -1,5 +1,5 @@
 training:
-  seed: 123589
+  seed: 8192347
   ce_weight: 1.0
   dice_weight: 1.0
   lr: 1e-3
@@ -7,7 +7,7 @@ training:
   weight_decay: 1e-4
   epochs: 200
   affordance_threshold: 0.5
-  run_root: "runs/non_cvae/v2"
+  run_root: "runs/non_cvae/v3" # IMPORTANT; Change this every new run otherwise old ckpts are overwrited.
   batch_size: 16
   workers: 16
 
