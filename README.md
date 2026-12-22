@@ -15,7 +15,10 @@ uv pip install . --no-build-isolation
 cd ../pointnet2
 uv pip install . --no-build-isolation
 ```
-
+**Install this package itself**
+```
+uv pip install .
+```
 ## Training
 **Train Non-CVAE model**
 ```
@@ -31,4 +34,8 @@ python -m affordance_prediction.training.contact_cvae configs/contact_cvae.yaml
 ```
 source .venv/bin/activate
 tensorboard --logdir runs
+```
+**Evaluate**
+```
+python eval.py /ckpt/path.pt --split test
 ```

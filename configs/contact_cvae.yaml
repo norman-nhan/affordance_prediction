@@ -17,6 +17,6 @@ training:
   min_lr: 1e-6
   weight_decay: 1e-4
   affordance_threshold: 0.5
-  random_rotation: false
+  random_rotation: true # add rotation aug to improve robustness
   num_prior_samples: 16
-  run_root: runs/contact_cvae/v2 # Important change this every new runs otherwise files are overwrited.
+  run_root: runs/contact_cvae/v3 # Important change this every new runs otherwise files are overwrited.
