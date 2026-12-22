@@ -11,9 +11,9 @@ from ..datasets import AFFORDANCE_TYPES, LASODataset
 from ..losses import AffordanceLoss
 from ..metrics import AffordanceMetrics
 from ..models import build_model
-from ..utils import make_loader, set_random_seed
+from ..utils import make_loader, rotate_xyz_batch, set_random_seed
 
-def run_epoch(model, loader, criterion, device, threshold: float=0.5, optimizer=None):
+def run_epoch(model, loader, criterion, device, threshold: float=0.5, optimizer=None, *, random_rotation=False):
     """
     Run epoch
     
@@ -31,6 +31,10 @@ def run_epoch(model, loader, criterion, device, threshold: float=0.5, optimizer=
     for batch in tqdm(loader, leave=False):
         points = batch["xyz"].to(device, non_blocking=True)
         targets = batch["mask"].to(device, non_blocking=True)
+        if training and random_rotation:
+            axis = torch.randint(0, 3, (len(points),), device=device)
+            deg = torch.rand(len(points), device=device) * 360
+            points = rotate_xyz_batch(points, axis, deg)
         head_indices = torch.tensor(
             [AFFORDANCE_TYPES.index(name) for name in batch["affordance"]],
             device=device,
@@ -71,6 +75,8 @@ def main():
 
     training_config = config["training"]
     set_random_seed(training_config["seed"])
+    random_rotation = training_config.get("random_rotation", False)
+    logging.info("Random rotation augmentation: %s", random_rotation)
     device = torch.device(training_config.get("device", "cuda"))
 
     datasets = {
@@ -114,6 +120,7 @@ def main():
             train_metrics = run_epoch(
                 model, loaders["train"], criterion, device,
                 threshold=aff_threshold, optimizer=optimizer,
+                random_rotation=random_rotation,
             )
             val_metrics = run_epoch(
                 model, loaders["val"], criterion, device,

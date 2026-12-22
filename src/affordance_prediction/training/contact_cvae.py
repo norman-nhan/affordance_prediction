@@ -12,12 +12,13 @@ from ..datasets import AFFORDANCE_TYPES, LASODataset
 from ..losses import ContactLoss
 from ..metrics import AffordanceMetrics, ContactMetrics
 from ..models import ContactCVAE
-from ..utils import make_loader, set_random_seed
+from ..utils import make_loader, rotate_xyz_batch, set_random_seed
 
 
 @torch.no_grad()
 def evaluate_contact_metrics(
-    model, dataset, device, batch_size, threshold, num_prior_samples, seed
+    model, dataset, device, batch_size, threshold, num_prior_samples, seed,
+    *, random_rotation=False,
 ):
     """Evaluate a fixed model using all annotations of each distinct shape."""
     model.eval()
@@ -27,6 +28,7 @@ def evaluate_contact_metrics(
         groups.setdefault(annotation["shape_id"], []).append(index)
 
     generator = torch.Generator(device=device).manual_seed(seed)
+    rotation_generator = torch.Generator(device=device).manual_seed(seed)
     shape_groups = list(groups.values())
     for start in tqdm(range(0, len(shape_groups), batch_size), desc="Contact metrics", leave=False):
         batch_groups = shape_groups[start:start + batch_size]
@@ -34,6 +36,10 @@ def evaluate_contact_metrics(
         points = torch.stack([
             torch.as_tensor(group[0]["xyz"], dtype=torch.float32) for group in references
         ]).to(device)
+        if random_rotation:
+            axis = torch.randint(0, 3, (len(points),), device=device, generator=rotation_generator)
+            deg = torch.rand(len(points), device=device, generator=rotation_generator) * 360
+            points = rotate_xyz_batch(points, axis, deg)
         predictions = model.sample_logits(points, num_prior_samples, generator).cpu()
         for logits, group in zip(predictions, references):
             targets = torch.stack([
@@ -48,7 +54,7 @@ def evaluate_contact_metrics(
 
 def run_cvae_epoch(
     model, loader, criterion, device, threshold=0.5, optimizer=None,
-    *, num_prior_samples=16, seed=0,
+    *, num_prior_samples=16, seed=0, random_rotation=False,
 ):
     """Optimize posterior reconstruction and measure prior contact predictions."""
     training = optimizer is not None
@@ -60,6 +66,10 @@ def run_cvae_epoch(
     for batch in tqdm(loader, leave=False):
         points = batch["xyz"].to(device, dtype=torch.float32, non_blocking=True)
         targets = batch["mask"].to(device, dtype=torch.float32, non_blocking=True)
+        if training and random_rotation:
+            axis = torch.randint(0, 3, (len(points),), device=device)
+            deg = torch.rand(len(points), device=device) * 360
+            points = rotate_xyz_batch(points, axis, deg)
         with torch.set_grad_enabled(training):
             output = model(
                 points,
@@ -108,6 +118,8 @@ def main():
 
     training_config = config["training"]
     set_random_seed(training_config["seed"])
+    random_rotation = training_config.get("random_rotation", False)
+    logging.info("Random rotation augmentation: %s", random_rotation)
     device = torch.device(training_config.get("device", "cuda"))
     datasets = {
         split: LASODataset(data_root=config["dataset"]["root"], split=split)
@@ -150,7 +162,8 @@ def main():
         for epoch in range(1, total_epochs + 1):
             current_lr = optimizer.param_groups[0]["lr"]
             train_metrics = run_cvae_epoch(
-                model, loaders["train"], criterion, device, threshold, optimizer
+                model, loaders["train"], criterion, device, threshold, optimizer,
+                random_rotation=random_rotation,
             )
             val_metrics = run_cvae_epoch(
                 model, loaders["val"], criterion, device, threshold,

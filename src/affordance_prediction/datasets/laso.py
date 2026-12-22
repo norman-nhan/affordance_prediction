@@ -1,7 +1,7 @@
 import pandas as pd
 from pathlib import Path
 from torch.utils.data import Dataset
-from ..utils.data_utils import load_pkl_by_split
+from ..utils import load_pkl_by_split
 AFFORDANCE_TYPES = ("grasp", "wrap_grasp")
 
 class LASODataset(Dataset):
@@ -37,7 +37,6 @@ class LASODataset(Dataset):
         return [
             self[i] for i, anno in enumerate(self.anno) if anno["affordance"] == aff
         ]
-
 
     def find_obj_have_both_aff(self) -> list[dict]:
             df = pd.DataFrame(self.anno)
