@@ -1,4 +1,3 @@
-open3d
 torch
 --extra-index-url https://download.pytorch.org/whl/cu128
 numpy
@@ -8,3 +7,5 @@ tensorboard
 scipy
 trimesh
 ipykernel
+matplotlib
+open3d

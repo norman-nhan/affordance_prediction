@@ -1,8 +1,7 @@
-from __future__ import annotations
+import pandas as pd
 from pathlib import Path
 from torch.utils.data import Dataset
 from ..utils.data_utils import load_pkl_by_split
-
 AFFORDANCE_TYPES = ("grasp", "wrap_grasp")
 
 class LASODataset(Dataset):
@@ -28,3 +27,20 @@ class LASODataset(Dataset):
         xyz = self.obj[shape_id]
         anno.update({"xyz": xyz})
         return anno
+
+    def find_obj_by_class(self, obj_class:str)-> list[dict]:
+        return [
+            self[i] for i, anno in enumerate(self.anno) if anno["class"] == obj_class
+        ]
+
+    def find_obj_by_aff(self, aff:str) -> list[dict]:
+        return [
+            self[i] for i, anno in enumerate(self.anno) if anno["affordance"] == aff
+        ]
+
+
+    def find_obj_have_both_aff(self) -> list[dict]:
+            df = pd.DataFrame(self.anno)
+            counts = df.groupby("shape_id")["affordance"].nunique()
+            eligible_ids = set(counts[counts >= len(AFFORDANCE_TYPES)].index)
+            return [self[i] for i, anno in enumerate(self.anno) if anno["shape_id"] in eligible_ids]
