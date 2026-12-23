@@ -17,12 +17,12 @@ class Pointnet2Backbone(nn.Module):
             Number of input channels in the feature descriptor for each point.
             e.g. 3 for RGB.
     """
-    def __init__(self, input_feature_dim=0):
+    def __init__(self, input_feature_dim=0, sa1_radius=0.04):
         super().__init__()
 
         self.sa1 = PointnetSAModuleVotes(
                 npoint=2048,
-                radius=0.04,
+                radius=sa1_radius,
                 nsample=64,
                 mlp=[input_feature_dim, 64, 64, 128],
                 use_xyz=True,

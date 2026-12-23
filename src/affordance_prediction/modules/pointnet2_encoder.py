@@ -2,13 +2,14 @@ import torch
 import torch.nn as nn
 
 from pointnet2.pointnet2_modules import PointnetFPModule
-from ..modules.backbone import Pointnet2Backbone
+from .backbone import Pointnet2Backbone
 
 class Pointnet2Encoder(nn.Module):
-    def __init__(self, input_feature_dim: int=0):
+    def __init__(self, input_feature_dim: int=0, sa1_radius: float=0.04):
         super().__init__()
         self.backbone = Pointnet2Backbone(
-            input_feature_dim=input_feature_dim
+            input_feature_dim=input_feature_dim,
+            sa1_radius=sa1_radius,
         )
 
         # Propagate features to original input points

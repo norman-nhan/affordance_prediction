@@ -1,4 +1,22 @@
+import numpy as np
 import torch
+
+
+def furthest_point_indices(xyz: np.ndarray, n_points: int) -> np.ndarray:
+    """Select vertex indices with deterministic farthest point sampling on CPU."""
+    if not 0 < n_points <= len(xyz):
+        raise ValueError("n_points must be between 1 and the number of vertices")
+    indices = np.empty(n_points, dtype=np.int64)
+    distances = np.full(len(xyz), np.inf, dtype=np.float32)
+    farthest = 0
+    for i in range(n_points):
+        indices[i] = farthest
+        delta = xyz - xyz[farthest]
+        squared = np.einsum("ij,ij->i", delta, delta)
+        np.minimum(distances, squared, out=distances)
+        distances[farthest] = -1
+        farthest = distances.argmax()
+    return indices
 
 
 def normalize_xyz(xyz: torch.Tensor) -> torch.Tensor:

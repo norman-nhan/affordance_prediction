@@ -1,8 +1,10 @@
 from pathlib import Path
 
 import numpy as np
+import torch
 import trimesh
 from torch.utils.data import Dataset
+from ..utils import furthest_point_indices, normalize_xyz
 
 TEST_OBJECTS = ("mug", "pan", "wine_glass") # ContactDB CVPR 2019, Section 5.
 VAL_OBJECTS = ("camera", "flashlight", "scissors")
@@ -20,14 +22,14 @@ class ContactDBDataset(Dataset):
     data_root: str
         data root path. one level above all .ply files
     n_points: int | None
-        Fixed vertex count for batching, or None to return the full mesh.
+        Number of FPS-selected vertices, or None to return the full mesh.
     """
     def __init__(
         self,
         split: str,
         intent: str,
         data_root: str | Path = "data/ContactDB/contactmaps/contactdb_contactmaps",
-        n_points: int | None = None,
+        n_points: int | None = 2048,
     ):
         root = Path(data_root)
         if not root.is_dir():
@@ -38,7 +40,10 @@ class ContactDBDataset(Dataset):
             raise ValueError('Choose one from ("train", "val", "test")')
 
         self.n_points = n_points
-        objects = {}
+        self.anno = []
+        self.obj = {}
+        self.indices = {}
+        self.object_paths = {}
         for path in sorted(root.glob("full*/*.ply")):
             par_id, grasp_intent, obj_name = path.stem.split("_", 2)
             if not par_id.isdigit() or grasp_intent not in INTENTS:
@@ -54,18 +59,28 @@ class ContactDBDataset(Dataset):
                 obj_split = "val"
             
             if obj_split == split:
-                anno = objects.setdefault(obj_name, {
+                self.anno.append({
+                    # just keep both shape_id and class so it have the same format with LASODataset
                     "shape_id": obj_name,
                     "class": obj_name,
                     "intent": grasp_intent,
-                    "participant_ids": [],
-                    "paths": [],
+                    "participant_id": int(par_id),
+                    "path": str(path.resolve()),
                 })
-                anno["participant_ids"].append(int(par_id))
-                anno["paths"].append(str(path.resolve()))
-        self.anno = list(objects.values())
+                self.object_paths.setdefault(obj_name, str(path.resolve()))
         if not self.anno:
             raise ValueError(f"No ContactDB maps for {split=} and {intent=} in {root.resolve()}")
+
+        for shape_id in self.object_paths:
+            vertices = self.get_original_xyz(shape_id)
+            indices = np.arange(len(vertices)) if n_points is None else furthest_point_indices(vertices, n_points)
+            self.indices[shape_id] = indices
+            self.obj[shape_id] = normalize_xyz(torch.from_numpy(vertices[indices])).numpy()
+
+    def get_original_xyz(self, shape_id: str) -> np.ndarray:
+        """Load the original mesh vertices on demand."""
+        mesh = trimesh.load(self.object_paths[shape_id], process=False)
+        return np.asarray(mesh.vertices, dtype=np.float32)
 
     def __len__(self) -> int:
         return len(self.anno)
@@ -75,34 +90,39 @@ class ContactDBDataset(Dataset):
         Returns
         -------
         dict
-            xyz: np.ndarray of shape (N, 3)
-            mask: np.ndarray of shape (M, N), continuous contact scores for M participants
-            valid_mask: np.ndarray of shape (M, N), observed thermal measurements
+            xyz: np.ndarray of shape (N, 3), centered and scaled to unit radius
+            mask: np.ndarray of shape (N,), continuous contact scores for one participant
+            valid_mask: np.ndarray of shape (N,), observed thermal measurements
         """
         anno = self.anno[index].copy()
-        mesh = trimesh.load(anno["paths"][0], process=False)
-        vertices = np.asarray(mesh.vertices)
-        indices = slice(None) if self.n_points is None else np.random.choice(
-            len(vertices), self.n_points, replace=True,
-        )
-
-        contacts, valid_masks = [], []
-        for path in anno["paths"]:
-            mesh = trimesh.load(path, process=False)
-            intensity = np.asarray(mesh.visual.vertex_colors[:, 0], dtype=np.float32) / 255
-            contact, valid = self._contact_scores(intensity)
-            contacts.append(contact[indices])
-            valid_masks.append(valid[indices])
+        shape_id = anno["shape_id"]
+        mesh = trimesh.load(anno["path"], process=False)
+        intensity = np.asarray(mesh.visual.vertex_colors[:, 0], dtype=np.float32) / 255
+        contact, valid = self._contact_scores(intensity)
+        indices = self.indices[shape_id]
 
         anno.update({
-            "xyz": vertices[indices].astype(np.float32),
-            "mask": np.stack(contacts),
-            "valid_mask": np.stack(valid_masks),
+            "xyz": self.obj[shape_id],
+            "mask": contact[indices],
+            "valid_mask": valid[indices],
         })
         return anno
 
     @staticmethod
-    def _contact_scores(intensity):
+    def _contact_scores(intensity: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """
+        Parameters
+        ----------
+        intensity: np.ndarray
+            discrete contact heat map, the original data. e.g: [0.0, 0.25, 0.5, 0.75, ...]
+
+        Returns
+        -------
+        contact: np.ndarray
+            continous contact heat map after applying sigmoid on the original data. e.g: [0.01, 0.123, 0.235, 0.0021, ...]
+        valid: np.ndarray
+            bool mask where intensity > 0. e.g: [False, True, True, True, ...]
+        """
 
         # Fit the sigmoid to observed intensities as in ContactDB Section 4.
         valid = intensity > 0
@@ -115,10 +135,4 @@ class ContactDBDataset(Dataset):
             else:
                 scaled = (observed - low) / (high - low)
                 contact[valid] = 1 / (1 + np.exp(-2 * np.log(19) * (scaled - 0.5)))
-
         return contact, valid
-
-    @staticmethod
-    def collate_fn(objects):
-        """Keep the variable number of participant maps per object intact."""
-        return objects

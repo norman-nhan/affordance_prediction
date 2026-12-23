@@ -39,7 +39,7 @@ class LASODataset(Dataset):
         ]
 
     def find_obj_have_both_aff(self) -> list[dict]:
-            df = pd.DataFrame(self.anno)
-            counts = df.groupby("shape_id")["affordance"].nunique()
-            eligible_ids = set(counts[counts >= len(AFFORDANCE_TYPES)].index)
-            return [self[i] for i, anno in enumerate(self.anno) if anno["shape_id"] in eligible_ids]
+        df = pd.DataFrame(self.anno)
+        counts = df.groupby("shape_id")["affordance"].nunique()
+        eligible_ids = set(counts[counts >= len(AFFORDANCE_TYPES)].index)
+        return [self[i] for i, anno in enumerate(self.anno) if anno["shape_id"] in eligible_ids]

@@ -12,6 +12,7 @@ class ContactCVAE(nn.Module):
         latent_dim: int = 64,
         local_dim: int = 128,
         global_dim: int = 128,
+        sa1_radius: float = 0.04,
     ):
         super().__init__()
         if local_dim != 128 or global_dim != 128:
@@ -20,12 +21,13 @@ class ContactCVAE(nn.Module):
         self.model_kwargs = {
             "input_feature_dim": input_feature_dim,
             "latent_dim": latent_dim,
+            "sa1_radius": sa1_radius
         }
         self.input_feature_dim = input_feature_dim
         self.latent_dim = latent_dim
 
         # Used in both training and inference
-        self.condition_encoder = Pointnet2Encoder(input_feature_dim=input_feature_dim)
+        self.condition_encoder = Pointnet2Encoder(input_feature_dim=input_feature_dim, sa1_radius=sa1_radius)
         self.decoder = MLPDecoder(
             latent_dim=latent_dim,
             local_dim=local_dim,
@@ -33,7 +35,7 @@ class ContactCVAE(nn.Module):
         )
 
         # Training-only posterior path (not executed during inference)
-        self.posterior_encoder = Pointnet2Encoder(input_feature_dim=input_feature_dim + 1)
+        self.posterior_encoder = Pointnet2Encoder(input_feature_dim=input_feature_dim + 1, sa1_radius=sa1_radius)
         self.posterior_mlp = PosteriorMLP(input_dim=global_dim, latent_dim=latent_dim)
 
     @staticmethod
