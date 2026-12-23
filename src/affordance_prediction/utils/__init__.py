@@ -2,11 +2,12 @@ import random
 import numpy as np
 import torch
 from .data_utils import load_pkl_by_split, make_loader
-from .pc_utils import rotate_xyz_batch
+from .pc_utils import normalize_xyz, rotate_xyz_batch
 
 __all__ = [
     "load_pkl_by_split",
     "make_loader",
+    "normalize_xyz",
     "rotate_xyz_batch"
 ]
 

@@ -1,5 +1,8 @@
+dataset_name: contactdb
 dataset:
-  root: data/LASO_dataset
+  root: data/ContactDB/contactmaps/contactdb_contactmaps
+  intent: use
+  n_points: 2048
 model_name: contact_cvae
 model:
   latent_dim: 128
@@ -8,8 +11,8 @@ model:
 training:
   seed: 1234897
   epochs: 200
-  batch_size: 8 # use batch_size less than 8 to fit on rtx 5080
-  workers: 16
+  batch_size: 4
+  workers: 8
   ce_weight: 0.5
   dice_weight: 0.5
   kl_weight: 1e-3
@@ -17,6 +20,6 @@ training:
   min_lr: 1e-6
   weight_decay: 1e-4
   affordance_threshold: 0.5
-  random_rotation: true # add rotation aug to improve robustness
+  random_rotation: true
   num_prior_samples: 16
-  run_root: runs/contact_cvae/v3 # Important change this every new runs otherwise files are overwrited.
+  run_root: runs/contact_cvae/contactdb/v1

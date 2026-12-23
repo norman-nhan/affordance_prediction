@@ -17,6 +17,7 @@ class DiceLoss(nn.Module):
         self,
         probs: torch.Tensor,
         target: torch.Tensor,
+        valid_mask: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """
         Parameters
@@ -38,8 +39,9 @@ class DiceLoss(nn.Module):
         target = target.float()
 
         # Positive affordance regions
-        pos_intersection = (target * probs).sum(dim=1)
-        pos_union = (target + probs).sum(dim=1)
+        weights = 1 if valid_mask is None else valid_mask
+        pos_intersection = (weights * target * probs).sum(dim=1)
+        pos_union = (weights * (target + probs)).sum(dim=1)
 
         pos_dice = (
             (pos_intersection + self.eps)
@@ -48,11 +50,11 @@ class DiceLoss(nn.Module):
 
         # Negative affordance regions
         neg_intersection = (
-            (1 - target) * (1 - probs)
+            weights * (1 - target) * (1 - probs)
         ).sum(dim=1)
 
         neg_union = (
-            2 - target - probs
+            weights * (2 - target - probs)
         ).sum(dim=1)
 
         neg_dice = (
@@ -63,6 +65,8 @@ class DiceLoss(nn.Module):
         # (B, M)
         # Same constant and reduction as the official 3D AffordanceNet loss.
         loss = 1.5 - pos_dice - neg_dice
+        if valid_mask is not None:
+            loss = loss.masked_fill(~valid_mask.any(dim=1), 0)
 
         # Sum over affordance categories
         loss = loss.sum(dim=-1)

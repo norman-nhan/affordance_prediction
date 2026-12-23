@@ -45,11 +45,12 @@ def load_pkl_by_split(data_root, split) -> tuple[list[dict], dict[str, np.ndarra
     return anno, obj        
 
 
-def make_loader(dataset, training_config: dict, shuffle: bool) -> DataLoader:
+def make_loader(dataset, training_config: dict, shuffle: bool, collate_fn=None) -> DataLoader:
     return DataLoader(
         dataset,
         batch_size=training_config.get("batch_size", 4),
         shuffle=shuffle,
         num_workers=training_config.get("workers", 8),
         pin_memory=training_config.get("pin_memory", True),
+        collate_fn=collate_fn,
     )

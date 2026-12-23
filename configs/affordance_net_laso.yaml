@@ -1,3 +1,12 @@
+dataset_name: laso
+dataset:
+  root: data/LASO_dataset
+
+model_name: affordance_net
+model:
+  input_feature_dim: 0
+  dropout: 0.5
+
 training:
   seed: 8192347
   ce_weight: 1.0
@@ -11,11 +20,3 @@ training:
   run_root: "runs/non_cvae/v3" # IMPORTANT; Change this every new run otherwise old ckpts are overwrited.
   batch_size: 16
   workers: 16
-
-dataset:
-  root: data/LASO_dataset
-
-model_name: affordance_net
-model:
-  input_feature_dim: 0
-  dropout: 0.5

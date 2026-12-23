@@ -1,50 +1,11 @@
 import argparse
 import torch
-from tqdm import tqdm
 
 from affordance_prediction import build_model
-from affordance_prediction.datasets import AFFORDANCE_TYPES, LASODataset
-from affordance_prediction.metrics import AffordanceMetrics
-from affordance_prediction.training.contact_cvae import evaluate_contact_metrics
-from affordance_prediction.utils import rotate_xyz_batch, set_random_seed
-
-
-@torch.no_grad()
-def evaluate_affordance_metrics(
-    model, dataset, device, batch_size, threshold, seed, *, random_rotation=False,
-):
-    model.eval()
-    metrics = AffordanceMetrics(threshold)
-    groups = {}
-    for index, annotation in enumerate(dataset.anno):
-        groups.setdefault(annotation["shape_id"], []).append(index)
-
-    generator = torch.Generator(device=device).manual_seed(seed)
-    shape_groups = list(groups.values())
-    for start in tqdm(range(0, len(shape_groups), batch_size), desc="Affordance metrics", leave=False):
-        references = [
-            [dataset[index] for index in group]
-            for group in shape_groups[start:start + batch_size]
-        ]
-        points = torch.stack([
-            torch.as_tensor(group[0]["xyz"], dtype=torch.float32) for group in references
-        ]).to(device)
-        if random_rotation:
-            axis = torch.randint(0, 3, (len(points),), device=device, generator=generator)
-            deg = torch.rand(len(points), device=device, generator=generator) * 360
-            points = rotate_xyz_batch(points, axis, deg)
-
-        predictions = model(points).cpu()  # (B, N, A)
-        for logits, group in zip(predictions, references):
-            targets = torch.stack([
-                torch.as_tensor(anno["mask"], dtype=torch.float32) for anno in group
-            ])
-            head_indices = torch.tensor([
-                AFFORDANCE_TYPES.index(anno["affordance"]) for anno in group
-            ])
-            selected_logits = logits.T[head_indices]  # (M, N)
-            metrics.update(selected_logits, targets, head_indices)
-    return metrics.compute()
+from affordance_prediction.datasets import build_dataset
+from affordance_prediction.training.affordance_net import evaluate_affordance_metrics
+from affordance_prediction.training.contact_cvae import evaluate_cvae_metrics
+from affordance_prediction.utils import set_random_seed
 
 
 def main():
@@ -71,7 +32,15 @@ def main():
     if batch_size < 1 or num_prior_samples < 1:
         parser.error("batch size and number of prior samples must be positive")
 
-    dataset = LASODataset(split=args.split, data_root=args.data or cfg["dataset"]["root"])
+    dataset_config = dict(cfg["dataset"])
+    dataset_name = cfg.get("dataset_name", dataset_config.pop("name", "laso"))
+    if args.data:
+        dataset_config.pop("root", None)
+        dataset_config["data_root"] = args.data
+    if dataset_name == "contactdb":
+        dataset_config.setdefault("n_points", 2048)
+        dataset_config.setdefault("intent", "use")
+    dataset = build_dataset(dataset_name, split=args.split, **dataset_config)
     set_random_seed(seed)
     model = build_model(name=cfg["model_name"], **state["model_kwargs"])
     model.load_state_dict(state["model"], strict=True)
@@ -82,7 +51,7 @@ def main():
     for name, random_rotation in (("Original", False), ("Rotated", True)):
         print(f"Evaluating {name.lower()} point clouds...", flush=True)
         if cfg["model_name"] == "contact_cvae":
-            results[name] = evaluate_contact_metrics(
+            results[name] = evaluate_cvae_metrics(
                 model, dataset, device, batch_size, threshold, num_prior_samples, seed,
                 random_rotation=random_rotation,
             )

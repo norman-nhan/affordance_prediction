@@ -33,11 +33,24 @@ def _shape_metrics(probabilities: np.ndarray, labels: np.ndarray) -> tuple[float
     return ap, auc, ious.mean()
 
 
-class AffordanceMetrics:
-    """Average shape scores within each affordance, then weight affordances equally."""
+def _pairwise_iou(first: torch.Tensor, second: torch.Tensor) -> torch.Tensor:
+    """IoU between every pair of binary point masks, including empty masks."""
+    intersection = first @ second.T
+    union = first.sum(dim=1, keepdim=True) + second.sum(dim=1) - intersection
+    return torch.where(union == 0, 1.0, intersection / union.clamp_min(1))
 
-    def __init__(self, threshold: float = 0.5):
+
+class LASOMetrics:
+    """Average shape scores within each affordance, then weight affordances equally.
+
+    With eval_cvae=True, each update compares K predictions with M annotations
+    of one object and additionally calculates GED, pairwise IoU and diversity.
+    With eval_cvae=False, logits and targets contain matching masks.
+    """
+
+    def __init__(self, threshold: float = 0.5, eval_cvae: bool = False):
         self.threshold = threshold
+        self.eval_cvae = eval_cvae
         size = len(AFFORDANCE_TYPES)
         self.intersection = np.zeros(size, dtype=np.int64)
         self.union = np.zeros(size, dtype=np.int64)
@@ -45,14 +58,35 @@ class AffordanceMetrics:
         self.points = np.zeros(size, dtype=np.int64)
         self.shape_totals = np.zeros((size, 3))
         self.shape_counts = np.zeros((size, 3), dtype=np.int64)
+        self.cvae_totals = dict.fromkeys(
+            ("ged", "avg_pairwise_iou", "sample_diversity", "label_diversity"), 0.0
+        )
+        self.objects = 0
 
     @torch.no_grad()
     def update(
         self, logits: torch.Tensor, targets: torch.Tensor,
         head_indices: torch.Tensor | None = None,
     ) -> None:
-        probabilities = logits.float().sigmoid().cpu().numpy()
-        scores = targets.float().cpu().numpy()
+        probabilities = logits.float().sigmoid().cpu()
+        targets = targets.float().cpu()
+        if self.eval_cvae:
+            predicted = (probabilities >= self.threshold).double()
+            expected = (targets >= 0.5).double()
+            overlap = _pairwise_iou(predicted, expected).mean().item()
+            sample_diversity = (1 - _pairwise_iou(predicted, predicted)).mean().item()
+            label_diversity = (1 - _pairwise_iou(expected, expected)).mean().item()
+            ged = 2 * (1 - overlap) - sample_diversity - label_diversity
+            self.cvae_totals["ged"] += max(ged, 0.0)
+            self.cvae_totals["avg_pairwise_iou"] += overlap
+            self.cvae_totals["sample_diversity"] += sample_diversity
+            self.cvae_totals["label_diversity"] += label_diversity
+            self.objects += 1
+            mean_logits = probabilities.mean(dim=0).logit()
+            probabilities = mean_logits.expand_as(targets).sigmoid()
+
+        probabilities = probabilities.numpy()
+        scores = targets.numpy()
         heads = head_indices.cpu().numpy() if head_indices is not None else None
 
         for index in range(len(AFFORDANCE_TYPES)):
@@ -101,4 +135,6 @@ class AffordanceMetrics:
             result[f"{name}_mse"] = float(mse[index])
             for metric, value in zip(("ap", "auc", "aiou"), per_affordance[index]):
                 result[f"{name}_{metric}"] = float(value)
+        if self.eval_cvae:
+            result.update({name: total / self.objects for name, total in self.cvae_totals.items()})
         return result

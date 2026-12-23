@@ -1,4 +1,13 @@
 import torch
+
+
+def normalize_xyz(xyz: torch.Tensor) -> torch.Tensor:
+    """Center each cloud and scale its furthest point to unit distance."""
+    centered = xyz - xyz.mean(dim=-2, keepdim=True)
+    scale = centered.norm(dim=-1, keepdim=True).amax(dim=-2, keepdim=True)
+    return centered / scale.clamp_min(torch.finfo(xyz.dtype).eps)
+
+
 def rotate_xyz_batch(xyz, axis, deg):
     """Rotate each point cloud around its specified axis.
 

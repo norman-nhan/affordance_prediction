@@ -15,6 +15,7 @@ class CrossEntropyLoss(nn.Module):
         self,
         logits: torch.Tensor,
         target: torch.Tensor,
+        valid_mask: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """
         Parameters
@@ -37,7 +38,10 @@ class CrossEntropyLoss(nn.Module):
         )
 
         # Average over points: (B, N, M) -> (B, M)
-        loss = loss.mean(dim=1)
+        if valid_mask is None:
+            loss = loss.mean(dim=1)
+        else:
+            loss = (loss * valid_mask).sum(dim=1) / valid_mask.sum(dim=1).clamp_min(1)
 
         # Sum over affordance categories: (B, M) -> (B,)
         loss = loss.sum(dim=-1)

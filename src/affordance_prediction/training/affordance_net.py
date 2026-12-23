@@ -7,13 +7,52 @@ from tqdm import tqdm
 from tqdm.contrib.logging import logging_redirect_tqdm
 import logging
 
-from ..datasets import AFFORDANCE_TYPES, LASODataset
+from ..datasets import AFFORDANCE_TYPES, build_dataset
 from ..losses import AffordanceLoss
-from ..metrics import AffordanceMetrics
-from ..models import build_model
+from ..metrics import LASOMetrics
+from ..models import AffordanceNet
 from ..utils import make_loader, rotate_xyz_batch, set_random_seed
 
-def run_epoch(model, loader, criterion, device, threshold: float=0.5, optimizer=None, *, random_rotation=False):
+
+@torch.no_grad()
+def evaluate_affordance_metrics(
+    model, dataset, device, batch_size, threshold, seed, *, random_rotation=False,
+):
+    model.eval()
+    metrics = LASOMetrics(threshold)
+    groups = {}
+    for index, annotation in enumerate(dataset.anno):
+        groups.setdefault(annotation["shape_id"], []).append(index)
+
+    generator = torch.Generator(device=device).manual_seed(seed)
+    shape_groups = list(groups.values())
+    for start in tqdm(range(0, len(shape_groups), batch_size), desc="Affordance metrics", leave=False):
+        references = [
+            [dataset[index] for index in group]
+            for group in shape_groups[start:start + batch_size]
+        ]
+        points = torch.stack([
+            torch.as_tensor(group[0]["xyz"], dtype=torch.float32) for group in references
+        ]).to(device)
+        if random_rotation:
+            axis = torch.randint(0, 3, (len(points),), device=device, generator=generator)
+            deg = torch.rand(len(points), device=device, generator=generator) * 360
+            points = rotate_xyz_batch(points, axis, deg)
+
+        predictions = model(points).cpu()  # (B, N, A)
+        for logits, group in zip(predictions, references):
+            targets = torch.stack([
+                torch.as_tensor(anno["mask"], dtype=torch.float32) for anno in group
+            ])
+            head_indices = torch.tensor([
+                AFFORDANCE_TYPES.index(anno["affordance"]) for anno in group
+            ])
+            selected_logits = logits.T[head_indices]  # (M, N)
+            metrics.update(selected_logits, targets, head_indices)
+    return metrics.compute()
+
+
+def run_epoch(model, loader, criterion, device, threshold: float=0.5, optimizer=None, *, random_rotation=False, seed=0):
     """
     Run epoch
     
@@ -25,7 +64,7 @@ def run_epoch(model, loader, criterion, device, threshold: float=0.5, optimizer=
     
     training = optimizer is not None
     model.train(training)
-    metrics = AffordanceMetrics(threshold)
+    metrics = LASOMetrics(threshold) if training else None
     totals = {"loss": 0.0, "ce_loss": 0.0, "dice_loss": 0.0}
 
     for batch in tqdm(loader, leave=False):
@@ -52,11 +91,17 @@ def run_epoch(model, loader, criterion, device, threshold: float=0.5, optimizer=
 
         for name in totals:
             totals[name] += float(losses[name].detach())
-        metrics.update(selected_logits.detach(), targets, head_indices)
+        if training:
+            metrics.update(selected_logits.detach(), targets, head_indices)
 
     batches = max(len(loader), 1)
     result = {name: value / batches for name, value in totals.items()}
-    result.update(metrics.compute())
+    if training:
+        result.update(metrics.compute())
+    else:
+        result.update(evaluate_affordance_metrics(
+            model, loader.dataset, device, loader.batch_size, threshold, seed,
+        ))
     return result
 
 
@@ -79,8 +124,12 @@ def main():
     logging.info("Random rotation augmentation: %s", random_rotation)
     device = torch.device(training_config.get("device", "cuda"))
 
+    dataset_config = dict(config["dataset"])
+    dataset_name = config.get("dataset_name", dataset_config.pop("name", "laso"))
+    if dataset_name != "laso":
+        raise ValueError("AffordanceNet training requires LASO affordance annotations")
     datasets = {
-        split: LASODataset(data_root=config["dataset"]["root"], split=split)
+        split: build_dataset(dataset_name, split=split, **dataset_config)
         for split in ("train", "val", "test")
     }
     loaders = {
@@ -92,7 +141,7 @@ def main():
         + ", ".join(f"{split}={len(dataset)}" for split, dataset in datasets.items())
     )
 
-    model = build_model(config["model_name"], **config["model"]).to(device)
+    model = AffordanceNet(**config["model"]).to(device)
     criterion = AffordanceLoss(
         ce_weight=training_config.get("ce_weight", 1.0),
         dice_weight=training_config.get("dice_weight", 1.0),
@@ -124,7 +173,7 @@ def main():
             )
             val_metrics = run_epoch(
                 model, loaders["val"], criterion, device,
-                threshold=aff_threshold,
+                threshold=aff_threshold, seed=training_config["seed"],
             )
             scheduler.step()
             current_lr = optimizer.param_groups[0]["lr"]
@@ -164,7 +213,7 @@ def main():
     best = torch.load(checkpoint_dir / "best.pt", map_location=device, weights_only=False)
     model.load_state_dict(best["model"])
     test_metrics = run_epoch(
-        model, loaders["test"], criterion, device, aff_threshold
+        model, loaders["test"], criterion, device, aff_threshold, seed=training_config["seed"],
     )
     for name, value in test_metrics.items():
         writer.add_scalar(f"test/{name}", value, best["epoch"])

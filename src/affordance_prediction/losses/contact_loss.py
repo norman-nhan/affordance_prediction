@@ -29,18 +29,21 @@ class ContactLoss(nn.Module):
         target: torch.Tensor,
         mu_q: torch.Tensor,
         logvar_q: torch.Tensor,
+        valid_mask: torch.Tensor | None = None,
     ) -> dict[str, torch.Tensor]:
-        if logits.shape != target.shape:
-            raise ValueError(f"Shape mismatch: logits={logits.shape}, target={target.shape}")
-        if logits.ndim == 2:
-            logits = logits.unsqueeze(-1)
-            target = target.unsqueeze(-1)
-        if logits.ndim != 3 or logits.shape[-1] != 1:
-            raise ValueError("Expected contact maps shaped (B, N) or (B, N, 1)")
-
+        """
+        Parameters
+        ----------
+        target: torch.Tensor of shape (B, N, 1)
+        valid_mask: torch.Tensor of shape (B, N, 1)
+        """
         target = target.float()
-        ce = self.ce(logits, target)
-        dice = self.dice(logits.float().sigmoid(), target)
+
+        if valid_mask is not None:
+            valid_mask = valid_mask.to(device=target.device, dtype=torch.bool)
+
+        ce = self.ce(logits, target, valid_mask)
+        dice = self.dice(logits.float().sigmoid(), target, valid_mask)
         kl = self.kl(mu_q, logvar_q, torch.zeros_like(mu_q), torch.zeros_like(logvar_q))
         reconstruction = self.ce_weight * ce + self.dice_weight * dice
         loss = reconstruction + self.kl_weight * kl

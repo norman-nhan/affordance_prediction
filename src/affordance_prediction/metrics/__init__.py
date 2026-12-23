@@ -1,4 +1,4 @@
-from .affordance import AffordanceMetrics
-from .contact import ContactMetrics
+from .laso import LASOMetrics
+from .contactdb import ContactDBMetrics
 
-__all__ = ["AffordanceMetrics", "ContactMetrics"]
+__all__ = ["LASOMetrics", "ContactDBMetrics"]
